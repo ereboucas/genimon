@@ -1,12 +1,16 @@
 {
-  "name": "application-name",
+  "name": "genimon",
   "version": "0.0.1",
   "private": true,
   "scripts": {
     "start": "node app"
   },
   "dependencies": {
-    "express": "3.1.0",
-    "mongodb": " 1.x"
+    "cookie-parser": "^1.4.7",
+    "express": "^5.1.0",
+    "express-session": "^1.18.1",
+    "mongodb": "^7.1.0",
+    "morgan": "^1.10.0",
+    "serve-favicon": "^2.5.0"
   }
 }
