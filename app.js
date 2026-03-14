@@ -1,73 +1,67 @@
-
-/**
- * Module dependencies.
- */
-
-var express = require('express')
-  , http = require('http')
-  , path = require('path')
-  , mongo = require('mongodb');
-
-var Server = mongo.Server,
-    Db = mongo.Db;
-
-var server = new Server('localhost', 27017, {auto_reconnect: true});
-db = new Db('genimon', server, {safe: true});
-
-db.open(function(err, db) {
-    if(!err) {
-        console.log("Connected to genimon database");
-    }
-});
+var express = require('express');
+var path = require('path');
+var { MongoClient } = require('mongodb');
+var morgan = require('morgan');
+var cookieParser = require('cookie-parser');
+var session = require('express-session');
+var favicon = require('serve-favicon');
 
 var app = express();
+var port = process.env.PORT || 3000;
+var mongoUrl = process.env.MONGO_URL || 'mongodb://localhost:27017';
 
-app.configure(function(){
-  app.set('port', process.env.PORT || 3000);
-  app.use(express.favicon(__dirname + '/public/favicon.ico'));
-  app.use(express.logger('dev'));
-  app.use(express.bodyParser());
-  app.use(express.methodOverride());
-  app.use(express.cookieParser('mongeni'));
-  app.use(express.session());
-  app.use(app.router);
-  app.use(express.static(path.join(__dirname, 'public')));
+var client = new MongoClient(mongoUrl);
+var db;
 
-  app.get('/', function(req, res) {
-    res.sendfile(path.join(__dirname, 'public', 'index.html'));
+async function start() {
+  await client.connect();
+  db = client.db('genimon');
+  console.log('Connected to genimon database');
+
+  app.listen(port, function () {
+    console.log('Express server listening on port ' + port);
   });
+}
 
-  app.get("/cells/:map_name", function(req, res) {
-    db.collection('cells', function(err, cells) {
-      cells.findOne({map_name: req.params.map_name}, function(err, item) {
-        res.send(item.cells);
-      });
-    });
-  });
+app.set('port', port);
+app.use(favicon(path.join(__dirname, 'public', 'favicon.ico')));
+app.use(morgan('dev'));
+app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
+app.use(cookieParser('mongeni'));
+app.use(session({ secret: 'mongeni', resave: false, saveUninitialized: false }));
+app.use(express.static(path.join(__dirname, 'public')));
 
-  app.post("/cells/:map_name", function(req, res) {
-    db.collection('cells', function(err, cells) {
-      cells.update({map_name: req.params.map_name}, {map_name: req.params.map_name, cells: req.body.cells}, { upsert: true }, function(err, result) {
-        console.log("cells saved");
-      });
-    });
-    res.send('ok');
-  });
-
-  app.get("/maps/:map_name", function(req, res) {
-    res.sendfile(__dirname + '/public/maps/' + req.params.map_name + '/config.json');
-  });
-
-  app.post("/maps/:map_name", function(req, res) {
-    console.log('post');
-  });
-
+app.get('/', function (req, res) {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.configure('development', function(){
-  app.use(express.errorHandler());
+app.get('/cells/:map_name', async function (req, res) {
+  var cells = db.collection('cells');
+  var item = await cells.findOne({ map_name: req.params.map_name });
+  res.send(item.cells);
 });
 
-http.createServer(app).listen(app.get('port'), function(){
-  console.log("Express server listening on port " + app.get('port'));
+app.post('/cells/:map_name', async function (req, res) {
+  var cells = db.collection('cells');
+  await cells.updateOne(
+    { map_name: req.params.map_name },
+    { $set: { map_name: req.params.map_name, cells: req.body.cells } },
+    { upsert: true }
+  );
+  console.log('cells saved');
+  res.send('ok');
+});
+
+app.get('/maps/:map_name', function (req, res) {
+  res.sendFile(path.join(__dirname, 'public', 'maps', req.params.map_name, 'config.json'));
+});
+
+app.post('/maps/:map_name', function (req, res) {
+  console.log('post');
+});
+
+start().catch(function (err) {
+  console.error('Failed to start:', err);
+  process.exit(1);
 });
